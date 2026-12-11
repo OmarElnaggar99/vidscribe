@@ -1,0 +1,14 @@
+# Temporary media & scratch outputs
+scratch/
+*.m4a
+*.mp4
+*.m4v
+*.wmv
+*.wav
+*.mp3
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
