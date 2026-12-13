@@ -1,8 +1,11 @@
 # Vidscribe 🎬➡️📝
 
-**An audio-first, quota-saving Antigravity skill for distilling large video folders on Windows into structured study notes—without `HTTP 400 INVALID_MEDIA` errors, stream timeouts, or wasted AI quota.**
+**Cross-agent, audio-first, quota-saving AI skill for distilling large video folders on Windows into structured study notes—without `HTTP 400 INVALID_MEDIA` errors, stream timeouts, or `ffmpeg`.**
+
+Compatible with **[Agent Skills](https://agentskills.io)**, **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, **Gemini CLI**, **Cursor**, **Windsurf**, and **OpenCode**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Standard-Agent%20Skills-purple.svg)](https://agentskills.io)
 [![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)]()
 [![Zero External Deps](https://img.shields.io/badge/Dependencies-Zero%20(Built--in%20WinRT)-brightgreen.svg)]()
 
@@ -10,48 +13,72 @@
 
 ## Why Vidscribe?
 
-Directly feeding raw `.m4v`, `.wmv`, or large `.mp4` recordings to multimodal AI models hits payload limits (`HTTP 400 INVALID_MEDIA`), causes `5m` stream timeouts, and burns expensive Pro/Flash quota on redundant video frames.
+Directly feeding raw `.m4v`, `.wmv`, `.mkv`, or large `.mp4` recordings to multimodal LLMs hits payload limits (`HTTP 400 INVALID_MEDIA`), causes `5m` stream idle timeouts, and burns expensive token quota on redundant video frames.
 
-**Vidscribe** flips the workflow to **Audio-First + Selective Visual Fallback**:
-1. **Zero-dependency local extraction:** Uses built-in Windows WinRT `MediaTranscoder` (`PowerShell 5.1`) to extract lightweight `.m4a` audio (`~0.7 MB/min`)—no `ffmpeg`, `python`, or `uv` required.
-2. **One-pass chunking:** Automatically splits long videos directly from source into `10–12 min` (`~7–8.5 MB`) `.m4a` chunks (avoiding corrupted AAC headers from `.m4a` re-trimming and avoiding high overhead from tiny 5-min chunks).
-3. **Bounded `Flash` analysis:** Processes `1 chunk` per subagent/workflow call so payloads stay under `10 MB` and never hit stream idle timeouts.
-4. **Selective VGA visual trims:** Only extracts compressed `3 fps` VGA `.mp4` clips (`-StartSec`/`-StopSec`) for truly silent demos, noisy hardware clips, or tiny UI tables that audio alone cannot explain.
-5. **Clean output & housekeeping:** Generates structured `00_<Topic>_Study_Notes.md`, renames raw videos descriptively (preserving chronological prefixes + CSV log), updates study indexes, and deletes all temporary scratch media.
+**Vidscribe** solves this with an **Audio-First + Selective Visual Fallback** pipeline:
 
----
-
-## Repository Structure
-
-```text
-vidscribe/
-├── SKILL.md                   # Antigravity skill instructions & workflow
-├── scripts/
-│   └── extract_media.ps1      # WinRT MediaTranscoder audio/video extractor & chunker
-├── README.md
-├── LICENSE
-└── .gitignore
-```
+| Feature | Raw Video Upload ❌ | Vidscribe (Audio-First) ✅ |
+|---|---|---|
+| **Payload Size** | 100–500 MB per video | `~0.7 MB/min` (`~8 MB` per 12-min chunk) |
+| **Dependencies** | Requires `ffmpeg` / `python` | **Zero** — built-in Windows WinRT `MediaTranscoder` |
+| **Long Lectures (2h+)** | Fails with `INVALID_MEDIA` / timeout | Auto-splits in 1 pass (`-ChunkMinutes 12`) |
+| **Silent / UI Demos** | Wastes tokens on every frame | Selective `3 fps` VGA trims only for flagged timestamps |
+| **Token Cost** | Very high | Up to **90%+ quota savings** |
 
 ---
 
-## Installation (Antigravity)
+## Universal Installation (All AI Agents)
 
-Clone this repository directly into your Antigravity skills directory:
+Vidscribe follows the open **[Agent Skills (`SKILL.md`)](https://agentskills.io)** specification, so it works out of the box across all major AI coding agents:
 
+### Option 1: Universal Skills CLI (`npx skills`)
 ```powershell
-git clone https://github.com/OmarElnaggar99/vidscribe.git "$HOME\.gemini\config\skills\vidscribe"
+npx skills add OmarElnaggar99/vidscribe
 ```
 
-Antigravity will automatically discover `vidscribe` from `SKILL.md`.
+### Option 2: Direct `git clone` per Agent
+- **Antigravity:**
+  ```powershell
+  git clone https://github.com/OmarElnaggar99/vidscribe.git "$HOME\.gemini\config\skills\vidscribe"
+  ```
+- **Claude Code:**
+  ```powershell
+  git clone https://github.com/OmarElnaggar99/vidscribe.git "$HOME\.claude\skills\vidscribe"
+  ```
+- **OpenAI Codex CLI:**
+  ```powershell
+  git clone https://github.com/OmarElnaggar99/vidscribe.git "$HOME\.codex\skills\vidscribe"
+  ```
+- **Gemini CLI:**
+  ```powershell
+  git clone https://github.com/OmarElnaggar99/vidscribe.git "$HOME\.gemini\skills\vidscribe"
+  ```
+- **Project-local (Cursor / Windsurf / Copilot / Shared Repos):**
+  ```powershell
+  git clone https://github.com/OmarElnaggar99/vidscribe.git ".agents\skills\vidscribe"
+  ```
+
+---
+
+## How the Pipeline Works
+
+1. **One-Pass Audio Extraction & Chunking (`extract_media.ps1 -Mode audio -ChunkMinutes 12`):**
+   - Uses Windows 10/11 built-in `Windows.Media.Transcoding.MediaTranscoder` (`PowerShell 5.1`) to extract `.m4a` chunks (`10–12 min`, `~7–8.5 MB`) directly from source `.mp4`/`.m4v`/`.wmv`/`.mkv` files.
+   - Avoids seeking inside `.m4a` (which corrupts AAC headers) and avoids tiny 5-min chunks (which double system-prompt token overhead).
+2. **Bounded Worker Analysis:**
+   - Processes **1 audio chunk per worker/subagent** using a fast multimodal model (`Flash` / lightweight model) to extract structured study notes, ASCII filename suffixes, and exact `[MM:SS-MM:SS]` visual-check flags.
+3. **Selective Visual Fallback (`-Mode video -Quality Vga -Fps 3`):**
+   - Only for noisy, silent, or UI-heavy timestamps, trims short `30–90s` low-FPS `VGA` `.mp4` clips so the AI can read small software menus, tables, or lab hardware.
+4. **Structured Output & Cleanup:**
+   - Writes `00_<Topic>_Study_Notes.md`, renames raw videos descriptively (keeping chronological prefixes + CSV rename log), updates your study index, and deletes all temporary scratch files.
 
 ---
 
 ## Standalone Script Usage
 
-You can also run `scripts/extract_media.ps1` directly on Windows 10/11:
+Run `scripts/extract_media.ps1` directly on Windows 10/11 without any AI agent:
 
-### 1. Extract Audio into 12-Minute Chunks (One Pass)
+### Extract Audio into 12-Minute Chunks (One Pass)
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\extract_media.ps1" `
   -Mode audio `
@@ -60,7 +87,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\extract_media.ps1
   -OutputDir ".\scratch\audio_chunks"
 ```
 
-### 2. Extract a Short Low-FPS Visual Trim (For Noisy/Silent UI Clips)
+### Extract a Short Low-FPS Visual Trim (For Silent/UI Clips)
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\extract_media.ps1" `
   -Mode video `
@@ -71,6 +98,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\extract_media.ps1
   -InputPath "E:\path\to\video.m4v" `
   -OutputDir ".\scratch\video_checks"
 ```
+
+---
+
+## Repository Structure
+
+```text
+vidscribe/
+├── SKILL.md                   # Cross-agent skill specification (agentskills.io)
+├── scripts/
+│   └── extract_media.ps1      # Zero-dependency WinRT MediaTranscoder extractor
+├── README.md
+├── LICENSE
+└── .gitignore
+```
+
+---
+
+## Keywords & Use Cases
+
+`agent-skills` · `claude-code` · `codex-cli` · `gemini-cli` · `cursor-skills` · `antigravity` · `video-to-notes` · `lecture-summarizer` · `audio-first` · `windows-powershell` · `winrt` · `mediatranscoder` · `no-ffmpeg` · `token-optimization` · `multimodal-ai` · `study-notes`
 
 ---
 
